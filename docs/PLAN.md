@@ -28,11 +28,11 @@ Abordagem **UI-first**: construímos toda a interface com dados mockados antes d
 - **Branch**: `milestone/02-landing-page-ui`
 - **Objetivo**: página pública de apresentação do PipeFlow CRM.
 - **Entregas**:
-  - [ ] Seção hero
-  - [ ] Seção de funcionalidades
-  - [ ] Seção de planos/preços (Free vs Pro)
-  - [ ] Seção de CTA
-  - [ ] Layout responsivo (mobile/desktop)
+  - [x] Seção hero
+  - [x] Seção de funcionalidades
+  - [x] Seção de planos/preços (Free vs Pro)
+  - [x] Seção de CTA
+  - [x] Layout responsivo (mobile/desktop)
 - **Commit final**: `feat: landing page com hero, funcionalidades, planos e CTA`
 
 ### Milestone 3 — Autenticação & Onboarding (UI)
