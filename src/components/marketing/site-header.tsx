@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
 
+import { MarketingMobileNav } from "./mobile-nav";
+
 const navLinks = [
   { href: "#funcionalidades", label: "Funcionalidades" },
   { href: "#planos", label: "Planos" },
@@ -35,6 +37,7 @@ export function SiteHeader() {
           <Button size="sm" asChild>
             <Link href="/cadastro">Começar grátis</Link>
           </Button>
+          <MarketingMobileNav />
         </div>
       </div>
     </header>
