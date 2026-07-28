@@ -101,14 +101,14 @@ Abordagem **UI-first**: construímos toda a interface com dados mockados antes d
 ## Fase 2 — Backend (Supabase, Stripe, Resend)
 
 ### Milestone 9 — Supabase Setup — Schema & RLS
-- **Branch**: `milestone/09-supabase-schema`
+- **Branch**: `feat/supabase-core`
 - **Objetivo**: base de dados real com isolamento multi-tenant garantido no banco.
 - **Entregas**:
-  - [ ] Projeto Supabase criado e conectado ao repositório
-  - [ ] Migrations: `workspaces`, `workspace_members`, `leads`, `deals`, `activities`
-  - [ ] Policies de RLS para isolamento por workspace em todas as tabelas
-  - [ ] Tipos TypeScript gerados via `supabase gen types typescript`
-  - [ ] Clients Supabase (server e browser) configurados em `src/lib/supabase`
+  - [x] Projeto Supabase criado e conectado ao repositório
+  - [x] Migrations: `workspaces`, `workspace_members`, `leads`, `deals`, `activities`, `subscriptions`
+  - [x] Policies de RLS para isolamento por workspace em todas as tabelas
+  - [x] Tipos TypeScript gerados via `supabase gen types typescript` (`src/types/supabase.ts`)
+  - [x] Clients Supabase (server e browser) configurados em `src/lib/supabase`
 - **Commit final**: `feat: schema do banco e RLS multi-tenant no Supabase`
 
 ### Milestone 10 — Autenticação & Onboarding (Backend)
