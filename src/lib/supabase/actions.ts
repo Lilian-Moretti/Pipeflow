@@ -41,16 +41,20 @@ export interface SignUpResult extends ActionResult {
 export async function signUp(
   name: string,
   email: string,
-  password: string
+  password: string,
+  inviteToken?: string
 ): Promise<SignUpResult> {
   const supabase = await createClient();
+
+  const callbackUrl = new URL("/auth/callback", await getOrigin());
+  if (inviteToken) callbackUrl.searchParams.set("convite", inviteToken);
 
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
       data: { name },
-      emailRedirectTo: `${await getOrigin()}/auth/callback`,
+      emailRedirectTo: callbackUrl.toString(),
     },
   });
 
