@@ -21,12 +21,14 @@ import {
   validateName,
   validatePassword,
 } from "@/lib/validation/auth";
+import { signUp } from "@/lib/supabase/actions";
 
 interface FormErrors {
   name?: string;
   email?: string;
   password?: string;
   confirmPassword?: string;
+  form?: string;
 }
 
 export default function CadastroPage() {
@@ -37,8 +39,9 @@ export default function CadastroPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [confirmationSent, setConfirmationSent] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors: FormErrors = {
@@ -53,9 +56,41 @@ export default function CadastroPage() {
     if (Object.values(nextErrors).some(Boolean)) return;
 
     setIsLoading(true);
-    setTimeout(() => {
-      router.push("/onboarding");
-    }, 800);
+    const result = await signUp(name, email, password);
+
+    if (result.error) {
+      setErrors({ form: result.error });
+      setIsLoading(false);
+      return;
+    }
+
+    if (result.requiresEmailConfirmation) {
+      setConfirmationSent(true);
+      setIsLoading(false);
+      return;
+    }
+
+    router.push("/onboarding");
+    router.refresh();
+  }
+
+  if (confirmationSent) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">Confirme seu e-mail</CardTitle>
+          <CardDescription>
+            Enviamos um link de confirmação para {email}. Acesse seu e-mail
+            para ativar a conta e depois faça login.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter>
+          <Button asChild className="w-full">
+            <Link href="/login">Ir para o login</Link>
+          </Button>
+        </CardFooter>
+      </Card>
+    );
   }
 
   return (
@@ -68,6 +103,9 @@ export default function CadastroPage() {
       </CardHeader>
       <form onSubmit={handleSubmit} noValidate>
         <CardContent className="flex flex-col gap-4">
+          {errors.form && (
+            <p className="text-sm text-destructive">{errors.form}</p>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="name">Nome</Label>
             <Input
