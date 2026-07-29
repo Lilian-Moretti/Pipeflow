@@ -1,26 +1,48 @@
 import { notFound } from "next/navigation";
 
 import { LeadsManager } from "@/components/leads/leads-manager";
-import { mockLeads, mockMembers, mockWorkspaces } from "@/lib/mock-data";
+import { createClient } from "@/lib/supabase/server";
+import { getWorkspaceMembers } from "@/lib/supabase/members";
+import { getLeads } from "@/lib/supabase/leads";
+import type { LeadStatus } from "@/types/lead";
 
-export default function LeadsPage({
+export default async function LeadsPage({
   params,
+  searchParams,
 }: {
   params: { workspace: string };
+  searchParams: { q?: string; status?: string; owner?: string };
 }) {
-  const workspace = mockWorkspaces.find(
-    (item) => item.slug === params.workspace,
-  );
+  const supabase = await createClient();
+
+  const { data: workspace } = await supabase
+    .from("workspaces")
+    .select("id, slug")
+    .eq("slug", params.workspace)
+    .maybeSingle();
+
   if (!workspace) notFound();
 
-  const leads = mockLeads.filter((lead) => lead.workspaceId === workspace.id);
+  const [leads, members] = await Promise.all([
+    getLeads(workspace.id, {
+      search: searchParams.q,
+      status: (searchParams.status as LeadStatus | "todos" | undefined) ?? "todos",
+      ownerId: searchParams.owner ?? "todos",
+    }),
+    getWorkspaceMembers(workspace.id),
+  ]);
 
   return (
     <LeadsManager
       workspaceSlug={workspace.slug}
       workspaceId={workspace.id}
-      initialLeads={leads}
-      members={mockMembers}
+      leads={leads}
+      members={members}
+      filters={{
+        q: searchParams.q ?? "",
+        status: searchParams.status ?? "todos",
+        owner: searchParams.owner ?? "todos",
+      }}
     />
   );
 }

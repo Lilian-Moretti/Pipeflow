@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -15,8 +16,9 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
-import type { MockMember } from "@/lib/mock-data";
+import { createDeal, deleteDeal, updateDeal, updateDealStage } from "@/lib/supabase/deals";
 import { formatCurrency } from "@/lib/utils";
+import type { WorkspaceMember } from "@/types/workspace";
 import type { Deal, DealStage } from "@/types/deal";
 import type { Lead } from "@/types/lead";
 
@@ -26,19 +28,28 @@ import { PipelineColumn } from "./pipeline-column";
 import { pipelineStageOrder } from "./pipeline-stage";
 
 export function PipelineBoard({
+  workspaceId,
   initialDeals,
   leads,
   members,
 }: {
+  workspaceId: string;
   initialDeals: Deal[];
   leads: Lead[];
-  members: MockMember[];
+  members: WorkspaceMember[];
 }) {
+  const router = useRouter();
   const [deals, setDeals] = useState<Deal[]>(initialDeals);
   const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
   const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
   const [createStage, setCreateStage] = useState<DealStage>("novo_lead");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [formError, setFormError] = useState<string | undefined>();
+  const dragOriginStage = useRef<DealStage | null>(null);
+
+  useEffect(() => {
+    setDeals(initialDeals);
+  }, [initialDeals]);
 
   const leadsById = useMemo(() => new Map(leads.map((lead) => [lead.id, lead])), [leads]);
   const membersById = useMemo(
@@ -61,6 +72,7 @@ export function PipelineBoard({
   function handleDragStart(event: DragStartEvent) {
     const deal = deals.find((item) => item.id === event.active.id);
     setActiveDeal(deal ?? null);
+    dragOriginStage.current = deal?.stage ?? null;
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -80,9 +92,26 @@ export function PipelineBoard({
     });
   }
 
-  function handleDragEnd(event: DragEndEvent) {
+  async function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     setActiveDeal(null);
+
+    const originStage = dragOriginStage.current;
+    dragOriginStage.current = null;
+
+    const movedDeal = deals.find((deal) => deal.id === active.id);
+    if (movedDeal && originStage && movedDeal.stage !== originStage) {
+      updateDealStage(workspaceId, movedDeal.id, movedDeal.stage).then((result) => {
+        if (result.error) {
+          setDeals((prev) =>
+            prev.map((deal) =>
+              deal.id === movedDeal.id ? { ...deal, stage: originStage } : deal,
+            ),
+          );
+        }
+      });
+    }
+
     if (!over || active.id === over.id) return;
 
     const overIsDeal = over.data.current?.type === "deal";
@@ -99,50 +128,44 @@ export function PipelineBoard({
   function openCreateDialog(stage: DealStage) {
     setEditingDeal(null);
     setCreateStage(stage);
+    setFormError(undefined);
     setDialogOpen(true);
   }
 
   function openEditDialog(deal: Deal) {
     setEditingDeal(deal);
+    setFormError(undefined);
     setDialogOpen(true);
   }
 
-  function handleSubmit(values: DealFormValues) {
-    if (editingDeal) {
-      setDeals((prev) =>
-        prev.map((deal) =>
-          deal.id === editingDeal.id
-            ? {
-                ...deal,
-                title: values.title,
-                value: Number(values.value),
-                leadId: values.leadId,
-                ownerId: values.ownerId,
-                dueDate: values.dueDate,
-                stage: values.stage,
-              }
-            : deal,
-        ),
-      );
-      return;
-    }
+  async function handleSubmit(values: DealFormValues) {
+    setFormError(undefined);
 
-    const newDeal: Deal = {
-      id: crypto.randomUUID(),
-      workspaceId: leads[0]?.workspaceId ?? "1",
+    const input = {
       title: values.title,
       value: Number(values.value),
       leadId: values.leadId,
       ownerId: values.ownerId,
       dueDate: values.dueDate,
       stage: values.stage,
-      createdAt: new Date().toISOString().slice(0, 10),
     };
-    setDeals((prev) => [...prev, newDeal]);
+
+    const result = editingDeal
+      ? await updateDeal(workspaceId, editingDeal.id, input)
+      : await createDeal(workspaceId, input);
+
+    if (result.error) {
+      setFormError(result.error);
+      return;
+    }
+
+    setDialogOpen(false);
+    router.refresh();
   }
 
-  function handleDelete(dealId: string) {
-    setDeals((prev) => prev.filter((deal) => deal.id !== dealId));
+  async function handleDelete(dealId: string) {
+    await deleteDeal(workspaceId, dealId);
+    router.refresh();
   }
 
   const pipelineTotal = deals.reduce((sum, deal) => sum + deal.value, 0);
@@ -199,6 +222,7 @@ export function PipelineBoard({
         members={members}
         onSubmit={handleSubmit}
         onDelete={handleDelete}
+        error={formError}
       />
     </div>
   );

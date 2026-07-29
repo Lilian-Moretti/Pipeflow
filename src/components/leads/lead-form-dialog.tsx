@@ -14,13 +14,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import type { MockMember } from "@/lib/mock-data";
 import {
   validateLeadCompany,
   validateLeadEmail,
   validateLeadName,
 } from "@/lib/validation/lead";
 import type { Lead, LeadStatus } from "@/types/lead";
+import type { WorkspaceMember } from "@/types/workspace";
 
 import { leadStatusLabels, leadStatusOrder } from "./lead-status";
 
@@ -56,15 +56,18 @@ export function LeadFormDialog({
   lead,
   members,
   onSubmit,
+  error,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   lead: Lead | null;
-  members: MockMember[];
-  onSubmit: (values: LeadFormValues) => void;
+  members: WorkspaceMember[];
+  onSubmit: (values: LeadFormValues) => void | Promise<void>;
+  error?: string;
 }) {
   const [values, setValues] = useState<LeadFormValues>(emptyValues);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -84,7 +87,7 @@ export function LeadFormDialog({
     );
   }, [open, lead, members]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors: FormErrors = {
@@ -95,8 +98,12 @@ export function LeadFormDialog({
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
 
-    onSubmit(values);
-    onOpenChange(false);
+    setSubmitting(true);
+    try {
+      await onSubmit(values);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -233,9 +240,15 @@ export function LeadFormDialog({
             </div>
           </div>
 
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
           <DialogFooter>
-            <Button type="submit">
-              {lead ? "Salvar alterações" : "Cadastrar lead"}
+            <Button type="submit" disabled={submitting}>
+              {submitting
+                ? "Salvando..."
+                : lead
+                  ? "Salvar alterações"
+                  : "Cadastrar lead"}
             </Button>
           </DialogFooter>
         </form>

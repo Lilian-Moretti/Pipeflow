@@ -120,3 +120,12 @@ $$;
 create trigger on_workspace_created
   after insert on public.workspaces
   for each row execute function private.handle_new_workspace();
+
+-- ARMADILHA CONHECIDA: como a policy de SELECT de `workspaces` depende de
+-- `workspace_members` (populada só por este trigger, que roda DEPOIS do
+-- insert), qualquer `insert(...).select()` / `INSERT ... RETURNING` em
+-- `workspaces` feito pelo usuário recém-criado falha com "new row violates
+-- row-level security policy for table workspaces" — mesmo com o INSERT em
+-- si permitido. `createWorkspace()` (src/lib/supabase/actions.ts) evita
+-- isso por não encadear `.select()` após o insert; mantenha esse padrão
+-- (insert sem RETURNING, e um select separado se precisar do registro).

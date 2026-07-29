@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Building2, Mail, Phone, User } from "lucide-react";
 
+import { ActivityForm } from "@/components/leads/activity-form";
 import { ActivityTimeline } from "@/components/leads/activity-timeline";
 import { LeadStatusBadge } from "@/components/leads/lead-status-badge";
 import {
@@ -10,32 +11,35 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  mockActivities,
-  mockLeads,
-  mockMembers,
-  mockWorkspaces,
-} from "@/lib/mock-data";
+import { createClient } from "@/lib/supabase/server";
+import { getWorkspaceMembers } from "@/lib/supabase/members";
+import { getActivities } from "@/lib/supabase/activities";
+import { getLead } from "@/lib/supabase/leads";
 
-export default function LeadDetailPage({
+export default async function LeadDetailPage({
   params,
 }: {
   params: { workspace: string; leadId: string };
 }) {
-  const workspace = mockWorkspaces.find(
-    (item) => item.slug === params.workspace,
-  );
+  const supabase = await createClient();
+
+  const { data: workspace } = await supabase
+    .from("workspaces")
+    .select("id, slug")
+    .eq("slug", params.workspace)
+    .maybeSingle();
+
   if (!workspace) notFound();
 
-  const lead = mockLeads.find(
-    (item) => item.id === params.leadId && item.workspaceId === workspace.id,
-  );
+  const lead = await getLead(workspace.id, params.leadId);
   if (!lead) notFound();
 
-  const owner = mockMembers.find((member) => member.id === lead.ownerId);
-  const activities = mockActivities.filter(
-    (activity) => activity.leadId === lead.id,
-  );
+  const [activities, members] = await Promise.all([
+    getActivities(workspace.id, lead.id),
+    getWorkspaceMembers(workspace.id),
+  ]);
+
+  const owner = members.find((member) => member.id === lead.ownerId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -94,7 +98,8 @@ export default function LeadDetailPage({
           <CardHeader>
             <CardTitle className="text-base">Timeline de atividades</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-6">
+            <ActivityForm workspaceId={workspace.id} leadId={lead.id} />
             <ActivityTimeline activities={activities} />
           </CardContent>
         </Card>

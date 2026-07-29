@@ -16,3 +16,10 @@ export interface AuthUser {
   role: UserRole;
   avatarUrl?: string;
 }
+
+export interface WorkspaceMember {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+}

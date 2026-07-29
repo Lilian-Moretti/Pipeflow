@@ -89,6 +89,9 @@ export async function createWorkspace(
   const baseSlug = slugify(name);
   const slug = baseSlug || `workspace-${Date.now()}`;
 
+  // Sem .select() de propósito: RETURNING exige a policy de SELECT, que só
+  // passa depois que o trigger on_workspace_created cria a membership do
+  // usuário — ver comentário na migration 20260728120000_schema.sql.
   const { error } = await supabase.from("workspaces").insert({
     name,
     slug,

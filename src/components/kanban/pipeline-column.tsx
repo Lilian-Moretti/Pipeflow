@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn, formatCurrency } from "@/lib/utils";
-import type { MockMember } from "@/lib/mock-data";
+import type { WorkspaceMember } from "@/types/workspace";
 import type { Deal, DealStage } from "@/types/deal";
 import type { Lead } from "@/types/lead";
 
@@ -23,7 +23,7 @@ export function PipelineColumn({
   stage: DealStage;
   deals: Deal[];
   leadsById: Map<string, Lead>;
-  membersById: Map<string, MockMember>;
+  membersById: Map<string, WorkspaceMember>;
   index: number;
   onAddDeal: (stage: DealStage) => void;
   onSelectDeal: (deal: Deal) => void;

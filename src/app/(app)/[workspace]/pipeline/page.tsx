@@ -1,16 +1,31 @@
-import { PipelineBoard } from "@/components/kanban/pipeline-board";
-import { mockDeals, mockLeads, mockMembers, mockWorkspaces } from "@/lib/mock-data";
+import { notFound } from "next/navigation";
 
-export default function PipelinePage({
+import { PipelineBoard } from "@/components/kanban/pipeline-board";
+import { createClient } from "@/lib/supabase/server";
+import { getWorkspaceMembers } from "@/lib/supabase/members";
+import { getDeals } from "@/lib/supabase/deals";
+import { getLeads } from "@/lib/supabase/leads";
+
+export default async function PipelinePage({
   params,
 }: {
   params: { workspace: string };
 }) {
-  const workspace = mockWorkspaces.find((item) => item.slug === params.workspace);
-  const workspaceId = workspace?.id ?? mockWorkspaces[0].id;
+  const supabase = await createClient();
 
-  const deals = mockDeals.filter((deal) => deal.workspaceId === workspaceId);
-  const leads = mockLeads.filter((lead) => lead.workspaceId === workspaceId);
+  const { data: workspace } = await supabase
+    .from("workspaces")
+    .select("id, slug")
+    .eq("slug", params.workspace)
+    .maybeSingle();
+
+  if (!workspace) notFound();
+
+  const [deals, leads, members] = await Promise.all([
+    getDeals(workspace.id),
+    getLeads(workspace.id),
+    getWorkspaceMembers(workspace.id),
+  ]);
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -23,7 +38,12 @@ export default function PipelinePage({
           colunas para atualizar a etapa.
         </p>
       </div>
-      <PipelineBoard initialDeals={deals} leads={leads} members={mockMembers} />
+      <PipelineBoard
+        workspaceId={workspace.id}
+        initialDeals={deals}
+        leads={leads}
+        members={members}
+      />
     </div>
   );
 }

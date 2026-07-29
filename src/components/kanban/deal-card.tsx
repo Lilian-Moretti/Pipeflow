@@ -3,7 +3,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CalendarDays } from "lucide-react";
 
 import { cn, formatCurrency } from "@/lib/utils";
-import type { MockMember } from "@/lib/mock-data";
+import type { WorkspaceMember } from "@/types/workspace";
 import type { Deal } from "@/types/deal";
 import type { Lead } from "@/types/lead";
 
@@ -19,6 +19,7 @@ function getInitials(name: string) {
 }
 
 function formatDueDate(dueDate: string) {
+  if (!dueDate) return "Sem prazo";
   return new Date(`${dueDate}T00:00:00`).toLocaleDateString("pt-BR", {
     day: "2-digit",
     month: "short",
@@ -33,7 +34,7 @@ export function DealCard({
 }: {
   deal: Deal;
   lead: Lead | undefined;
-  owner: MockMember | undefined;
+  owner: WorkspaceMember | undefined;
   onClick: () => void;
 }) {
   const stage = pipelineStageClasses[deal.stage];
