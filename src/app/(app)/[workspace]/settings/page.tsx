@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { MembersSettings } from "@/components/settings/members-settings";
+import { PlanSettings } from "@/components/settings/plan-settings";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceMembers } from "@/lib/supabase/members";
 import { getPendingInvites } from "@/lib/supabase/invites";
@@ -50,6 +51,12 @@ export default async function SettingsPage({
           Colaboradores, plano e dados do workspace.
         </p>
       </div>
+
+      <PlanSettings
+        workspaceId={workspace.id}
+        plan={workspace.plan}
+        currentUserRole={membership.role}
+      />
 
       <MembersSettings
         workspaceId={workspace.id}
