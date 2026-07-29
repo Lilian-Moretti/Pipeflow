@@ -14,7 +14,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import type { MockMember } from "@/lib/mock-data";
 import {
   validateDealLead,
   validateDealTitle,
@@ -22,6 +21,7 @@ import {
 } from "@/lib/validation/deal";
 import type { Deal, DealStage } from "@/types/deal";
 import type { Lead } from "@/types/lead";
+import type { WorkspaceMember } from "@/types/workspace";
 
 import { pipelineStageLabels, pipelineStageOrder } from "./pipeline-stage";
 
@@ -40,7 +40,7 @@ interface FormErrors {
   leadId?: string;
 }
 
-function emptyValues(stage: DealStage, leads: Lead[], members: MockMember[]): DealFormValues {
+function emptyValues(stage: DealStage, leads: Lead[], members: WorkspaceMember[]): DealFormValues {
   return {
     title: "",
     value: "",
@@ -60,20 +60,23 @@ export function DealFormDialog({
   members,
   onSubmit,
   onDelete,
+  error,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   deal: Deal | null;
   defaultStage: DealStage;
   leads: Lead[];
-  members: MockMember[];
-  onSubmit: (values: DealFormValues) => void;
-  onDelete: (dealId: string) => void;
+  members: WorkspaceMember[];
+  onSubmit: (values: DealFormValues) => void | Promise<void>;
+  onDelete: (dealId: string) => void | Promise<void>;
+  error?: string;
 }) {
   const [values, setValues] = useState<DealFormValues>(() =>
     emptyValues(defaultStage, leads, members),
   );
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +95,7 @@ export function DealFormDialog({
     );
   }, [open, deal, defaultStage, leads, members]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors: FormErrors = {
@@ -103,8 +106,12 @@ export function DealFormDialog({
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
 
-    onSubmit(values);
-    onOpenChange(false);
+    setSubmitting(true);
+    try {
+      await onSubmit(values);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -226,14 +233,16 @@ export function DealFormDialog({
             </div>
           </div>
 
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
           <DialogFooter className="sm:justify-between">
             {deal ? (
               <Button
                 type="button"
                 variant="ghost"
                 className="text-destructive hover:text-destructive"
-                onClick={() => {
-                  onDelete(deal.id);
+                onClick={async () => {
+                  await onDelete(deal.id);
                   onOpenChange(false);
                 }}
               >
@@ -242,8 +251,12 @@ export function DealFormDialog({
             ) : (
               <span />
             )}
-            <Button type="submit">
-              {deal ? "Salvar alterações" : "Cadastrar negócio"}
+            <Button type="submit" disabled={submitting}>
+              {submitting
+                ? "Salvando..."
+                : deal
+                  ? "Salvar alterações"
+                  : "Cadastrar negócio"}
             </Button>
           </DialogFooter>
         </form>

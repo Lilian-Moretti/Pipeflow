@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { MockMember } from "@/lib/mock-data";
-import type { Lead, LeadStatus } from "@/types/lead";
+import { createLead, deleteLead, updateLead } from "@/lib/supabase/leads";
+import type { WorkspaceMember } from "@/types/workspace";
+import type { Lead } from "@/types/lead";
 
 import { DeleteLeadDialog } from "./delete-lead-dialog";
 import type { LeadFormValues } from "./lead-form-dialog";
@@ -24,84 +26,101 @@ import { LeadFormDialog } from "./lead-form-dialog";
 import { LeadStatusBadge } from "./lead-status-badge";
 import { leadStatusLabels, leadStatusOrder } from "./lead-status";
 
+interface LeadFilters {
+  q: string;
+  status: string;
+  owner: string;
+}
+
 export function LeadsManager({
   workspaceSlug,
   workspaceId,
-  initialLeads,
+  leads,
   members,
+  filters,
 }: {
   workspaceSlug: string;
   workspaceId: string;
-  initialLeads: Lead[];
-  members: MockMember[];
+  leads: Lead[];
+  members: WorkspaceMember[];
+  filters: LeadFilters;
 }) {
-  const [leads, setLeads] = useState<Lead[]>(initialLeads);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<LeadStatus | "todos">(
-    "todos",
-  );
-  const [ownerFilter, setOwnerFilter] = useState<string>("todos");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [, startTransition] = useTransition();
+
+  const [search, setSearch] = useState(filters.q);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [deletingLead, setDeletingLead] = useState<Lead | null>(null);
+  const [formError, setFormError] = useState<string | undefined>();
 
-  const membersById = useMemo(
-    () => new Map(members.map((member) => [member.id, member])),
-    [members],
-  );
+  const membersById = new Map(members.map((member) => [member.id, member]));
 
-  const filteredLeads = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return leads
-      .filter((lead) => {
-        const matchesSearch =
-          !term ||
-          lead.name.toLowerCase().includes(term) ||
-          lead.company.toLowerCase().includes(term);
-        const matchesStatus =
-          statusFilter === "todos" || lead.status === statusFilter;
-        const matchesOwner =
-          ownerFilter === "todos" || lead.ownerId === ownerFilter;
-        return matchesSearch && matchesStatus && matchesOwner;
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
-  }, [leads, search, statusFilter, ownerFilter]);
+  function updateQuery(next: Partial<LeadFilters>) {
+    const params = new URLSearchParams(searchParams.toString());
+    const merged = { ...filters, ...next };
+
+    if (merged.q) params.set("q", merged.q);
+    else params.delete("q");
+
+    if (merged.status && merged.status !== "todos") params.set("status", merged.status);
+    else params.delete("status");
+
+    if (merged.owner && merged.owner !== "todos") params.set("owner", merged.owner);
+    else params.delete("owner");
+
+    startTransition(() => {
+      router.push(`${pathname}?${params.toString()}`);
+    });
+  }
+
+  function handleSearchChange(value: string) {
+    setSearch(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => updateQuery({ q: value }), 300);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
 
   function openCreateForm() {
     setEditingLead(null);
+    setFormError(undefined);
     setFormOpen(true);
   }
 
   function openEditForm(lead: Lead) {
     setEditingLead(lead);
+    setFormError(undefined);
     setFormOpen(true);
   }
 
-  function handleSubmit(values: LeadFormValues) {
-    if (editingLead) {
-      setLeads((prev) =>
-        prev.map((lead) =>
-          lead.id === editingLead.id ? { ...lead, ...values } : lead,
-        ),
-      );
+  async function handleSubmit(values: LeadFormValues) {
+    setFormError(undefined);
+    const result = editingLead
+      ? await updateLead(workspaceId, editingLead.id, values)
+      : await createLead(workspaceId, values);
+
+    if (result.error) {
+      setFormError(result.error);
       return;
     }
 
-    const newLead: Lead = {
-      ...values,
-      id: crypto.randomUUID(),
-      workspaceId,
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    setLeads((prev) => [newLead, ...prev]);
+    setFormOpen(false);
+    router.refresh();
   }
 
-  function handleDelete(lead: Lead) {
-    setLeads((prev) => prev.filter((item) => item.id !== lead.id));
+  async function handleDelete(lead: Lead) {
     setDeletingLead(null);
+    await deleteLead(workspaceId, lead.id);
+    router.refresh();
   }
 
   return (
@@ -120,15 +139,13 @@ export function LeadsManager({
             <Input
               placeholder="Buscar por nome ou empresa"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               className="pl-8"
             />
           </div>
           <Select
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(event.target.value as LeadStatus | "todos")
-            }
+            value={filters.status}
+            onChange={(event) => updateQuery({ status: event.target.value })}
             className="sm:w-48"
           >
             <option value="todos">Todos os status</option>
@@ -139,8 +156,8 @@ export function LeadsManager({
             ))}
           </Select>
           <Select
-            value={ownerFilter}
-            onChange={(event) => setOwnerFilter(event.target.value)}
+            value={filters.owner}
+            onChange={(event) => updateQuery({ owner: event.target.value })}
             className="sm:w-48"
           >
             <option value="todos">Todos os responsáveis</option>
@@ -170,7 +187,7 @@ export function LeadsManager({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredLeads.length === 0 && (
+            {leads.length === 0 && (
               <TableRow>
                 <TableCell
                   colSpan={6}
@@ -180,7 +197,7 @@ export function LeadsManager({
                 </TableCell>
               </TableRow>
             )}
-            {filteredLeads.map((lead) => (
+            {leads.map((lead) => (
               <TableRow key={lead.id}>
                 <TableCell>
                   <Link
@@ -242,6 +259,7 @@ export function LeadsManager({
         lead={editingLead}
         members={members}
         onSubmit={handleSubmit}
+        error={formError}
       />
 
       <DeleteLeadDialog
