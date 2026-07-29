@@ -17,11 +17,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validateEmail, validatePassword } from "@/lib/validation/auth";
-import { mockWorkspaces } from "@/lib/mock-data";
+import { signIn } from "@/lib/supabase/actions";
 
 interface FormErrors {
   email?: string;
   password?: string;
+  form?: string;
 }
 
 export default function LoginPage() {
@@ -31,7 +32,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors: FormErrors = {
@@ -43,9 +44,16 @@ export default function LoginPage() {
     if (nextErrors.email || nextErrors.password) return;
 
     setIsLoading(true);
-    setTimeout(() => {
-      router.push(`/${mockWorkspaces[0].slug}/dashboard`);
-    }, 800);
+    const result = await signIn(email, password);
+
+    if (result.error) {
+      setErrors({ form: result.error });
+      setIsLoading(false);
+      return;
+    }
+
+    router.push("/onboarding");
+    router.refresh();
   }
 
   return (
@@ -58,6 +66,9 @@ export default function LoginPage() {
       </CardHeader>
       <form onSubmit={handleSubmit} noValidate>
         <CardContent className="flex flex-col gap-4">
+          {errors.form && (
+            <p className="text-sm text-destructive">{errors.form}</p>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="email">E-mail</Label>
             <Input

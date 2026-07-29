@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { LogOut, Settings, User as UserIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -11,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { signOut } from "@/lib/supabase/actions";
 import type { AuthUser } from "@/types/workspace";
 
 function getInitials(name: string) {
@@ -23,6 +26,17 @@ function getInitials(name: string) {
 }
 
 export function UserMenu({ user }: { user: AuthUser }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  function handleSignOut() {
+    startTransition(async () => {
+      await signOut();
+      router.push("/login");
+      router.refresh();
+    });
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -50,7 +64,11 @@ export function UserMenu({ user }: { user: AuthUser }) {
           Configurações
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-destructive focus:text-destructive">
+        <DropdownMenuItem
+          className="text-destructive focus:text-destructive"
+          disabled={isPending}
+          onSelect={handleSignOut}
+        >
           <LogOut className="mr-2 size-4" />
           Sair
         </DropdownMenuItem>
