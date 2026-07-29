@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import {
   validatePassword,
 } from "@/lib/validation/auth";
 import { signUp } from "@/lib/supabase/actions";
+import { getInviteByToken } from "@/lib/supabase/invites";
 
 interface FormErrors {
   name?: string;
@@ -32,7 +33,17 @@ interface FormErrors {
 }
 
 export default function CadastroPage() {
+  return (
+    <Suspense fallback={null}>
+      <CadastroForm />
+    </Suspense>
+  );
+}
+
+function CadastroForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get("convite");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,6 +51,17 @@ export default function CadastroPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [emailLocked, setEmailLocked] = useState(false);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    getInviteByToken(inviteToken).then((invite) => {
+      if (invite) {
+        setEmail(invite.email);
+        setEmailLocked(true);
+      }
+    });
+  }, [inviteToken]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,7 +78,7 @@ export default function CadastroPage() {
     if (Object.values(nextErrors).some(Boolean)) return;
 
     setIsLoading(true);
-    const result = await signUp(name, email, password);
+    const result = await signUp(name, email, password, inviteToken ?? undefined);
 
     if (result.error) {
       setErrors({ form: result.error });
@@ -70,7 +92,7 @@ export default function CadastroPage() {
       return;
     }
 
-    router.push("/onboarding");
+    router.push(inviteToken ? `/convite/${inviteToken}` : "/onboarding");
     router.refresh();
   }
 
@@ -81,12 +103,15 @@ export default function CadastroPage() {
           <CardTitle className="text-xl">Confirme seu e-mail</CardTitle>
           <CardDescription>
             Enviamos um link de confirmação para {email}. Acesse seu e-mail
-            para ativar a conta e depois faça login.
+            para ativar a conta{" "}
+            {inviteToken ? "e o convite será aceito automaticamente." : "e depois faça login."}
           </CardDescription>
         </CardHeader>
         <CardFooter>
           <Button asChild className="w-full">
-            <Link href="/login">Ir para o login</Link>
+            <Link href={inviteToken ? `/convite/${inviteToken}` : "/login"}>
+              {inviteToken ? "Ver convite" : "Ir para o login"}
+            </Link>
           </Button>
         </CardFooter>
       </Card>
@@ -128,7 +153,7 @@ export default function CadastroPage() {
               placeholder="voce@empresa.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              disabled={isLoading}
+              disabled={isLoading || emailLocked}
               aria-invalid={Boolean(errors.email)}
             />
             {errors.email && (
@@ -175,7 +200,10 @@ export default function CadastroPage() {
           </Button>
           <p className="text-sm text-muted-foreground">
             Já tem conta?{" "}
-            <Link href="/login" className="text-primary hover:underline">
+            <Link
+              href={inviteToken ? `/login?convite=${inviteToken}` : "/login"}
+              className="text-primary hover:underline"
+            >
               Entrar
             </Link>
           </p>

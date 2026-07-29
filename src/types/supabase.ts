@@ -208,6 +208,53 @@ export interface Database {
           },
         ];
       };
+      workspace_invites: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["user_role"];
+          token: string;
+          status: Database["public"]["Enums"]["invite_status"];
+          invited_by: string;
+          created_at: string;
+          expires_at: string;
+          accepted_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          email: string;
+          role?: Database["public"]["Enums"]["user_role"];
+          token?: string;
+          status?: Database["public"]["Enums"]["invite_status"];
+          invited_by: string;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          email?: string;
+          role?: Database["public"]["Enums"]["user_role"];
+          token?: string;
+          status?: Database["public"]["Enums"]["invite_status"];
+          invited_by?: string;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "workspace_invites_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       subscriptions: {
         Row: {
           id: string;
@@ -267,6 +314,7 @@ export interface Database {
         | "fechado_ganho"
         | "fechado_perdido";
       activity_type: "ligacao" | "email" | "reuniao" | "nota";
+      invite_status: "pending" | "accepted" | "revoked";
       subscription_status:
         | "trialing"
         | "active"

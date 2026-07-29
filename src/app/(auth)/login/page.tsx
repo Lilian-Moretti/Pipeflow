@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validateEmail, validatePassword } from "@/lib/validation/auth";
 import { signIn } from "@/lib/supabase/actions";
+import { getInviteByToken } from "@/lib/supabase/invites";
 
 interface FormErrors {
   email?: string;
@@ -26,11 +27,28 @@ interface FormErrors {
 }
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get("convite");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    getInviteByToken(inviteToken).then((invite) => {
+      if (invite) setEmail(invite.email);
+    });
+  }, [inviteToken]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +70,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/onboarding");
+    router.push(inviteToken ? `/convite/${inviteToken}` : "/onboarding");
     router.refresh();
   }
 
@@ -107,7 +125,10 @@ export default function LoginPage() {
           </Button>
           <p className="text-sm text-muted-foreground">
             Ainda não tem conta?{" "}
-            <Link href="/cadastro" className="text-primary hover:underline">
+            <Link
+              href={inviteToken ? `/cadastro?convite=${inviteToken}` : "/cadastro"}
+              className="text-primary hover:underline"
+            >
               Criar conta
             </Link>
           </p>
