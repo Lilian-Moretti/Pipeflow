@@ -71,8 +71,10 @@ export async function createCheckoutSession(
         ? undefined
         : (user.email ?? undefined),
       client_reference_id: workspaceId,
-      subscription_data: { metadata: { workspace_id: workspaceId } },
-      metadata: { workspace_id: workspaceId },
+      subscription_data: {
+        metadata: { workspace_id: workspaceId, user_id: user.id },
+      },
+      metadata: { workspace_id: workspaceId, user_id: user.id },
       success_url: `${origin}/${workspace.slug}/settings?checkout=sucesso`,
       cancel_url: `${origin}/${workspace.slug}/settings?checkout=cancelado`,
     });
@@ -82,6 +84,66 @@ export async function createCheckoutSession(
 
   if (!session.url) {
     return { error: "Não foi possível iniciar o checkout. Tente novamente." };
+  }
+
+  redirect(session.url);
+}
+
+export async function createPortalSession(
+  workspaceId: string
+): Promise<ActionResult> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Sessão expirada. Faça login novamente." };
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membership?.role !== "admin") {
+    return { error: "Apenas administradores podem gerenciar o plano." };
+  }
+
+  const { data: workspace } = await supabase
+    .from("workspaces")
+    .select("slug")
+    .eq("id", workspaceId)
+    .single();
+
+  if (!workspace) {
+    return { error: "Workspace não encontrado." };
+  }
+
+  const { data: subscription } = await supabase
+    .from("subscriptions")
+    .select("stripe_customer_id")
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+
+  if (!subscription?.stripe_customer_id) {
+    return { error: "Este workspace ainda não tem uma assinatura." };
+  }
+
+  const stripe = getStripeClient();
+  const origin = await getOrigin();
+
+  let session;
+  try {
+    session = await stripe.billingPortal.sessions.create({
+      customer: subscription.stripe_customer_id,
+      return_url: `${origin}/${workspace.slug}/settings`,
+    });
+  } catch {
+    return { error: "Não foi possível abrir o portal de assinatura. Tente novamente." };
   }
 
   redirect(session.url);

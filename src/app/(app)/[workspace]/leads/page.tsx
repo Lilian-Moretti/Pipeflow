@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { LeadsManager } from "@/components/leads/leads-manager";
 import { createClient } from "@/lib/supabase/server";
+import { canAddLead } from "@/lib/limits";
 import { getWorkspaceMembers } from "@/lib/supabase/members";
 import { getLeads } from "@/lib/supabase/leads";
 import type { LeadStatus } from "@/types/lead";
@@ -23,13 +24,14 @@ export default async function LeadsPage({
 
   if (!workspace) notFound();
 
-  const [leads, members] = await Promise.all([
+  const [leads, members, leadLimit] = await Promise.all([
     getLeads(workspace.id, {
       search: searchParams.q,
       status: (searchParams.status as LeadStatus | "todos" | undefined) ?? "todos",
       ownerId: searchParams.owner ?? "todos",
     }),
     getWorkspaceMembers(workspace.id),
+    canAddLead(supabase, workspace.id),
   ]);
 
   return (
@@ -38,6 +40,7 @@ export default async function LeadsPage({
       workspaceId={workspace.id}
       leads={leads}
       members={members}
+      leadLimit={leadLimit}
       filters={{
         q: searchParams.q ?? "",
         status: searchParams.status ?? "todos",

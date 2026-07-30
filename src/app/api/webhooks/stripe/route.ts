@@ -12,15 +12,39 @@ function planForStatus(status: Stripe.Subscription.Status): WorkspacePlan {
   return status === "active" || status === "trialing" ? "pro" : "free";
 }
 
-// O enum do banco não tem "paused" (assinatura com cobrança pausada no
-// Stripe) — trata como "unpaid", já que não está gerando receita.
+const KNOWN_DB_STATUSES: readonly DbSubscriptionStatus[] = [
+  "trialing",
+  "active",
+  "past_due",
+  "canceled",
+  "incomplete",
+  "incomplete_expired",
+  "unpaid",
+];
+
+// O enum do banco não cobre todo status possível do Stripe (ex.: "paused",
+// de assinaturas com cobrança pausada, ou valores futuros que a lib tipa
+// como OtherString) — qualquer status desconhecido vira "unpaid", já que
+// significa que a assinatura não está gerando receita no momento.
 function toDbStatus(status: Stripe.Subscription.Status): DbSubscriptionStatus {
-  return status === "paused" ? "unpaid" : status;
+  return (KNOWN_DB_STATUSES as readonly string[]).includes(status)
+    ? (status as DbSubscriptionStatus)
+    : "unpaid";
 }
 
+// Ativa/desativa o plano Pro a partir do estado real da assinatura no
+// Stripe. workspace_id e user_id vêm do metadata setado em
+// createCheckoutSession() (src/lib/supabase/billing.ts).
 async function syncSubscription(subscription: Stripe.Subscription) {
-  const workspaceId = subscription.metadata.workspace_id;
+  const { workspace_id: workspaceId, user_id: userId } = subscription.metadata;
   if (!workspaceId) return;
+
+  console.info("[stripe-webhook] sincronizando assinatura", {
+    workspaceId,
+    userId,
+    subscriptionId: subscription.id,
+    status: subscription.status,
+  });
 
   const admin = createAdminClient();
   const currentPeriodEnd = subscription.items.data[0]?.current_period_end;
@@ -46,9 +70,34 @@ async function syncSubscription(subscription: Stripe.Subscription) {
     .eq("id", workspaceId);
 }
 
+// Registra a falha de cobrança sem tirar o acesso Pro imediatamente — dá
+// tempo do cliente atualizar o cartão antes do Stripe cancelar a assinatura
+// de fato (o que dispara customer.subscription.deleted, aí sim rebaixando
+// pra Free).
+async function handlePaymentFailed(invoice: Stripe.Invoice) {
+  const subscriptionDetails = invoice.parent?.subscription_details;
+  const workspaceId = subscriptionDetails?.metadata?.workspace_id;
+  const userId = subscriptionDetails?.metadata?.user_id;
+  if (!workspaceId) return;
+
+  console.warn("[stripe-webhook] falha no pagamento da assinatura", {
+    workspaceId,
+    userId,
+    invoiceId: invoice.id,
+  });
+
+  const admin = createAdminClient();
+  await admin
+    .from("subscriptions")
+    .update({ status: "past_due", updated_at: new Date().toISOString() })
+    .eq("workspace_id", workspaceId);
+}
+
 export async function POST(request: NextRequest) {
-  const signature = request.headers.get("stripe-signature");
+  // Body precisa ser lido como texto puro (não JSON) — a verificação de
+  // assinatura do Stripe é feita sobre os bytes exatos recebidos.
   const body = await request.text();
+  const signature = request.headers.get("stripe-signature");
 
   if (!signature) {
     return NextResponse.json({ error: "Assinatura ausente." }, { status: 400 });
@@ -79,10 +128,15 @@ export async function POST(request: NextRequest) {
       break;
     }
 
-    case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const subscription = event.data.object as Stripe.Subscription;
       await syncSubscription(subscription);
+      break;
+    }
+
+    case "invoice.payment_failed": {
+      const invoice = event.data.object as Stripe.Invoice;
+      await handlePaymentFailed(invoice);
       break;
     }
 

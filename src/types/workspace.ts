@@ -45,3 +45,13 @@ export const WORKSPACE_MEMBER_LIMITS: Record<WorkspacePlan, number | null> = {
 export function getMemberLimit(plan: WorkspacePlan): number | null {
   return WORKSPACE_MEMBER_LIMITS[plan];
 }
+
+// Free: até 50 leads. Pro: ilimitado (ver CLAUDE.md, seção "Planos").
+export const WORKSPACE_LEAD_LIMITS: Record<WorkspacePlan, number | null> = {
+  free: 50,
+  pro: null,
+};
+
+export function getLeadLimit(plan: WorkspacePlan): number | null {
+  return WORKSPACE_LEAD_LIMITS[plan];
+}
