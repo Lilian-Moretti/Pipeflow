@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { sendInviteEmail } from "@/lib/resend/invite-email";
+import { canAddMember } from "@/lib/limits";
 import { getMemberLimit } from "@/types/workspace";
 import type { UserRole, WorkspaceInvite, WorkspacePlan } from "@/types/workspace";
 import type { ActionResult } from "@/lib/supabase/actions";
@@ -43,36 +44,6 @@ async function requireAdmin(workspaceId: string) {
   }
 
   return { supabase, user, error: undefined };
-}
-
-async function countActiveMembers(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string
-) {
-  const { count } = await supabase
-    .from("workspace_members")
-    .select("*", { count: "exact", head: true })
-    .eq("workspace_id", workspaceId);
-  return count ?? 0;
-}
-
-// Colaboradores + convites pendentes contam para o limite do plano Free,
-// senão um admin poderia convidar mais gente do que o plano permite antes
-// que qualquer convite seja aceito.
-async function countSeatsInUse(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string
-) {
-  const [members, pendingInvites] = await Promise.all([
-    countActiveMembers(supabase, workspaceId),
-    supabase
-      .from("workspace_invites")
-      .select("*", { count: "exact", head: true })
-      .eq("workspace_id", workspaceId)
-      .eq("status", "pending"),
-  ]);
-
-  return members + (pendingInvites.count ?? 0);
 }
 
 export async function getPendingInvites(
@@ -114,14 +85,11 @@ export async function inviteMember(
 
   if (!workspace) return { error: "Workspace não encontrado." };
 
-  const limit = getMemberLimit(workspace.plan);
-  if (limit !== null) {
-    const seatsInUse = await countSeatsInUse(supabase, workspaceId);
-    if (seatsInUse >= limit) {
-      return {
-        error: `O plano Free permite no máximo ${limit} colaboradores. Faça upgrade para o plano Pro para convidar mais gente.`,
-      };
-    }
+  const { allowed, limit } = await canAddMember(supabase, workspaceId);
+  if (!allowed) {
+    return {
+      error: `O plano Free permite no máximo ${limit} colaboradores. Faça upgrade para o plano Pro para convidar mais gente.`,
+    };
   }
 
   const { error: insertError } = await supabase

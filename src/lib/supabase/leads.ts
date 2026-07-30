@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { canAddLead } from "@/lib/limits";
 import type { Database } from "@/types/supabase";
 import type { Lead, LeadStatus } from "@/types/lead";
 
@@ -100,6 +101,13 @@ export async function createLead(
   values: LeadInput
 ): Promise<ActionResult> {
   const supabase = await createClient();
+
+  const { allowed, limit } = await canAddLead(supabase, workspaceId);
+  if (!allowed) {
+    return {
+      error: `O plano Free permite no máximo ${limit} leads. Faça upgrade para o plano Pro para cadastrar mais.`,
+    };
+  }
 
   const { error } = await supabase.from("leads").insert({
     workspace_id: workspaceId,

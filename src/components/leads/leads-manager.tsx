@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { createLead, deleteLead, updateLead } from "@/lib/supabase/leads";
+import type { LimitCheck } from "@/lib/limits";
 import type { WorkspaceMember } from "@/types/workspace";
 import type { Lead } from "@/types/lead";
 
@@ -37,12 +38,14 @@ export function LeadsManager({
   workspaceId,
   leads,
   members,
+  leadLimit,
   filters,
 }: {
   workspaceSlug: string;
   workspaceId: string;
   leads: Lead[];
   members: WorkspaceMember[];
+  leadLimit: LimitCheck;
   filters: LeadFilters;
 }) {
   const router = useRouter();
@@ -132,6 +135,13 @@ export function LeadsManager({
         </p>
       </div>
 
+      {!leadLimit.allowed && (
+        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          O plano Free permite no máximo {leadLimit.limit} leads e esse limite
+          foi atingido. Faça upgrade para o plano Pro para cadastrar mais.
+        </p>
+      )}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative sm:w-72">
@@ -168,7 +178,15 @@ export function LeadsManager({
             ))}
           </Select>
         </div>
-        <Button onClick={openCreateForm}>
+        <Button
+          onClick={openCreateForm}
+          disabled={!leadLimit.allowed}
+          title={
+            !leadLimit.allowed
+              ? "Limite do plano Free atingido. Faça upgrade para o plano Pro."
+              : undefined
+          }
+        >
           <Plus />
           Novo lead
         </Button>
